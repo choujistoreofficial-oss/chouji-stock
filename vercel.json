@@ -1,9 +1,0 @@
-
-{
-  "crons": [
-    {
-      "path": "/api/deposit/expire",
-      "schedule": "0 0 * * *"
-    }
-  ]
-}
