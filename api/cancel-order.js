@@ -60,7 +60,7 @@ export default async function handler(req, res) {
 
     let orderQuery = supabase
       .from('pesanan')
-      .select('id_pesanan, status, user_id, guest_cancel_token_hash, guest_cancel_token_expires_at')
+      .select('id_pesanan, status, user_id, guest_cancel_token_hash')
       .eq('id_pesanan', orderId);
 
     let userId = null;
@@ -106,17 +106,13 @@ export default async function handler(req, res) {
     }
 
     if (!userId) {
-      const expiry = new Date(order.guest_cancel_token_expires_at || 0).getTime();
-
       if (
         !order.guest_cancel_token_hash ||
-        !Number.isFinite(expiry) ||
-        expiry < Date.now() ||
         hashToken(guestCancelToken) !== order.guest_cancel_token_hash
       ) {
         return res.status(403).json({
           success: false,
-          error: 'Token pembatalan salah atau sudah kedaluwarsa.'
+          error: 'Token pembatalan tidak valid.'
         });
       }
     }
