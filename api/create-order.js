@@ -1,6 +1,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
+import crypto from 'crypto';
 
 const ADMIN_EMAIL = 'choujistoreofficial@gmail.com';
 
@@ -12,6 +13,10 @@ function escapeHtml(value = '') {
     '"': '&quot;',
     "'": '&#39;',
   }[char]));
+}
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 export default async function handler(req, res) {
@@ -31,13 +36,16 @@ export default async function handler(req, res) {
     const productId = Number(body.productId);
     const quantity = Number(body.quantity);
 
-    const requestedBuyerName = String(
-      body.buyerName || ''
-    ).trim().slice(0, 120);
+    const requestedBuyerName = String(body.buyerName || '')
+      .trim().slice(0, 120);
+
+    const requestedBuyerEmail = String(body.buyerEmail || '')
+      .trim().toLowerCase().slice(0, 254);
 
     const detail = String(body.detail || '')
-      .trim()
-      .slice(0, 2000);
+      .trim().slice(0, 2000);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!/^CHJ-[A-Z0-9_-]{4,90}$/i.test(orderId)) {
       return res.status(400).json({
@@ -68,8 +76,6 @@ export default async function handler(req, res) {
     } = process.env;
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-      console.error('Order API: Supabase server configuration missing.');
-
       return res.status(500).json({
         success: false,
         error: 'Konfigurasi server database belum lengkap.'
@@ -88,15 +94,21 @@ export default async function handler(req, res) {
       }
     );
 
-    // Verifikasi sesi akun
     const authorization = req.headers.authorization || '';
     const token = authorization.startsWith('Bearer ')
       ? authorization.slice(7)
       : '';
 
     let userId = null;
-    let customerEmail = '';
+    let customerEmail = requestedBuyerEmail;
     let verifiedBuyerName = '';
+
+    if (customerEmail && !emailRegex.test(customerEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Format email pelanggan tidak valid.'
+      });
+    }
 
     if (token) {
       const {
@@ -114,7 +126,7 @@ export default async function handler(req, res) {
       const account = userData.user;
 
       userId = account.id;
-      customerEmail = account.email || '';
+      customerEmail = account.email || requestedBuyerEmail;
 
       verifiedBuyerName = String(
         account.user_metadata?.full_name ||
@@ -125,10 +137,22 @@ export default async function handler(req, res) {
       ).trim().slice(0, 120) || 'Pelanggan';
     }
 
-    // Nama yang disimpan pada pesanan
+    if (customerEmail && !emailRegex.test(customerEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email pelanggan tidak valid.'
+      });
+    }
+
     const buyerName = verifiedBuyerName || requestedBuyerName || 'Pelanggan';
 
-    // Ambil produk
+    if (!userId && !customerEmail) {
+      return res.status(400).json({
+        success: false,
+        error: 'Masukkan email untuk pesanan Guest.'
+      });
+    }
+
     const {
       data: product,
       error: productError
@@ -156,7 +180,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // Cek flash sale
     const now = new Date();
 
     const { data: flashSale } = await supabase
@@ -190,7 +213,19 @@ export default async function handler(req, res) {
       });
     }
 
-    // Simpan pesanan
+    // Token pembatalan khusus pesanan Guest.
+    const guestCancelToken = userId
+      ? null
+      : crypto.randomBytes(32).toString('hex');
+
+    const guestCancelTokenHash = guestCancelToken
+      ? hashToken(guestCancelToken)
+      : null;
+
+    const guestTokenExpiry = guestCancelToken
+      ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
     const {
       data: order,
       error: insertError
@@ -200,6 +235,7 @@ export default async function handler(req, res) {
         id_pesanan: orderId,
         produk: product.nama || 'Produk Digital',
         nama_pesanan: buyerName,
+        email_pelanggan: customerEmail || null,
         garansi: 'Tidak ada garansi',
         dibuat_pada: now.toISOString(),
         kadaluarsa_pada: null,
@@ -209,12 +245,15 @@ export default async function handler(req, res) {
         product_id: product.id,
         detail_tambahan: detail || null,
         status: 'processed',
-        user_id: userId
+        user_id: userId,
+        guest_cancel_token_hash: guestCancelTokenHash,
+        guest_cancel_token_expires_at: guestTokenExpiry
       })
       .select(`
         id_pesanan,
         produk,
         nama_pesanan,
+        email_pelanggan,
         dibuat_pada,
         harga,
         harga_satuan,
@@ -237,7 +276,6 @@ export default async function handler(req, res) {
       throw insertError;
     }
 
-    // Kirim notifikasi Gmail ke admin
     let emailSent = false;
     let emailError = '';
 
@@ -253,7 +291,7 @@ export default async function handler(req, res) {
         const rows = [
           ['ID Pesanan', order.id_pesanan],
           ['Nama Pelanggan', order.nama_pesanan],
-          ['Email Pelanggan', customerEmail || 'Guest / tidak tersedia'],
+          ['Email Pelanggan', order.email_pelanggan || 'Tidak tersedia'],
           ['Produk', order.produk],
           ['Jumlah', `${order.jumlah} unit`],
           ['Harga Satuan', `Rp${Number(order.harga_satuan).toLocaleString('id-ID')}`],
@@ -291,9 +329,7 @@ export default async function handler(req, res) {
           from: `"CHOUJI STORE" <${SMTP_USER}>`,
           to: ADMIN_EMAIL,
           subject: `Pesanan Baru ${order.id_pesanan} - CHOUJI STORE`,
-          text: rows
-            .map(([label, value]) => `${label}: ${value}`)
-            .join('\n'),
+          text: rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
           html: `
             <div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;padding:24px;color:#111827;">
               <h2 style="color:#7c3aed;">CHOUJI STORE</h2>
@@ -309,10 +345,8 @@ export default async function handler(req, res) {
         });
 
         emailSent = true;
-
       } catch (mailError) {
         console.error('Order saved, but admin email failed:', mailError);
-
         emailError = 'Pesanan tersimpan, tetapi Gmail gagal mengirim. Periksa SMTP_USER dan SMTP_PASS di Vercel.';
       }
     }
@@ -321,7 +355,8 @@ export default async function handler(req, res) {
       success: true,
       order,
       emailSent,
-      emailError
+      emailError,
+      guestCancelToken
     });
 
   } catch (error) {
@@ -332,4 +367,4 @@ export default async function handler(req, res) {
       error: 'Gagal menyimpan pesanan. Silakan coba lagi.'
     });
   }
-}
+            }
