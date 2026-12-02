@@ -1,0 +1,293 @@
+g
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CHOUJI STORE - Logo Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+:root{--red:#e52b3a;--bg:#090a0d;--panel:#13151b;--line:#252832;--muted:#9296a3}
+body{margin:0;background:var(--bg);color:#fff;font-family:Arial,sans-serif}
+button{font-family:inherit;cursor:pointer}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:245px;background:#101116;border-right:1px solid var(--line);padding:24px 16px;flex-shrink:0}
+.brand{font-size:22px;font-weight:900;padding:8px 10px 30px}
+.brand span{color:var(--red)}
+.side-label{font-size:10px;color:#777d8b;letter-spacing:2px;margin:20px 10px 12px}
+.side-item{padding:13px 12px;border-radius:9px;color:#aeb1bc;font-size:13px;margin:5px 0}
+.side-item.active{background:#35171d;color:white;border-left:3px solid var(--red)}
+.side-item.active b{color:#ff6975}
+.side-bottom{margin-top:35px;padding:15px;background:#181a21;border:1px solid var(--line);border-radius:10px;font-size:11px;color:var(--muted);line-height:1.7}
+.main{flex:1;min-width:0;padding:28px 30px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:30px}
+.crumb{font-size:12px;color:var(--muted)}
+.crumb strong{color:white}
+.admin-tag{padding:9px 13px;border:1px solid var(--line);border-radius:8px;font-size:11px;color:#bbb}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#35cf80;margin-right:7px}
+.heading{margin-bottom:25px}
+.heading h1{font-size:25px;margin:0 0 8px}
+.heading p{font-size:13px;color:var(--muted);margin:0}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-bottom:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.stat small{color:var(--muted);font-size:11px}
+.stat strong{display:block;font-size:20px;margin-top:10px}
+.stat .accent{color:#ff6572}
+.content{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,.65fr);gap:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:21px;min-width:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.panel-head h3{font-size:14px;margin:0}
+.panel-head span{font-size:10px;color:var(--muted)}
+.preview{min-height:300px;border:1px dashed #414552;border-radius:12px;background:radial-gradient(ellipse at center,#25202a 0%,#101116 70%);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:20px}
+.preview img{max-width:100%;max-height:270px;object-fit:contain;display:none}
+.empty{text-align:center;color:#777d8b;font-size:12px;line-height:2}
+.empty .symbol{font-size:45px;color:#555}
+.file-name{font-size:11px;color:var(--muted);margin-top:13px;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn{border:0;border-radius:8px;padding:13px 17px;font-size:12px;font-weight:bold}
+.primary{background:var(--red);color:white}
+.secondary{background:#252832;color:white;border:1px solid #363b47}
+.danger{background:#29171b;color:#ff7c87;border:1px solid #5b2930}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.info{font-size:12px;color:var(--muted);line-height:1.8}
+.info strong{color:#ddd}
+.status{margin-top:15px;padding:12px;border-radius:8px;background:#20232b;color:#bbb;font-size:12px;display:none;overflow-wrap:anywhere}
+.tip{margin-top:17px;padding:13px;background:#211a1b;border:1px solid #493035;border-radius:9px;color:#c9aeb1;font-size:11px;line-height:1.7}
+.footer{margin-top:25px;border-top:1px solid var(--line);padding-top:18px;color:#656b78;font-size:10px}
+.mobile-head{display:none}
+@media(max-width:800px){
+ .sidebar{width:190px}
+ .main{padding:22px 18px}
+ .content{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+ .layout{display:block}
+ .sidebar{width:100%;padding:13px 15px;border-right:0;border-bottom:1px solid var(--line)}
+ .brand{padding:4px 5px 13px}
+ .side-label,.side-bottom{display:none}
+ .side-item{display:none}
+ .side-item.active{display:block;margin:0;padding:10px 12px}
+ .main{padding:20px 14px}
+ .topbar{margin-bottom:22px}
+ .heading h1{font-size:22px}
+ .stats{gap:10px}
+ .stat{padding:14px}
+ .stat strong{font-size:17px}
+ .panel{padding:15px}
+ .preview{min-height:240px}
+ .preview img{max-height:210px}
+ .actions .btn{flex:1}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="sidebar">
+  <div class="brand">CHOUJI <span>STORE</span></div>
+  <div class="side-label">WORKSPACE</div>
+  <div class="side-item active"><b>▣</b> &nbsp; Logo Toko</div>
+  <div class="side-bottom">
+    <strong style="color:white">CHOUJI DASHBOARD</strong><br>
+    Pengaturan identitas visual toko.
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="crumb">Dashboard / <strong>Logo Toko</strong></div>
+    <div class="admin-tag"><i class="dot"></i> PANEL LOGO</div>
+  </div>
+
+  <div class="heading">
+    <h1>Logo Toko</h1>
+    <p>Kelola gambar profil dan identitas CHOUJI STORE.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <small>MODUL AKTIF</small>
+      <strong class="accent">LOGO MANAGER</strong>
+    </div>
+    <div class="stat">
+      <small>BATAS UKURAN</small>
+      <strong>8 MB</strong>
+    </div>
+  </div>
+
+  <div class="content">
+    <section class="panel">
+      <div class="panel-head">
+        <h3>Upload Logo</h3>
+        <span>IMAGE MANAGER</span>
+      </div>
+
+      <div class="preview">
+        <div class="empty" id="empty">
+          <div class="symbol">▧</div>
+          BELUM ADA GAMBAR DIPILIH
+        </div>
+        <img id="previewImage" alt="Preview logo">
+      </div>
+
+      <div class="file-name" id="fileName">Belum ada file dipilih</div>
+
+      <input type="file" id="logoFile" accept="image/*" hidden>
+
+      <div class="actions">
+        <button class="btn secondary" id="chooseBtn">PILIH LOGO</button>
+        <button class="btn primary" id="uploadBtn" disabled>UPLOAD LOGO</button>
+        <button class="btn danger" id="resetBtn">RESET</button>
+      </div>
+
+      <div class="status" id="status"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>Informasi Upload</h3>
+        <span>DETAIL</span>
+      </div>
+
+      <div class="info">
+        <p><strong>Nama file:</strong><br>logos/chouji-share-image</p>
+        <p><strong>Storage:</strong><br>produk-images</p>
+        <p><strong>Format:</strong><br>PNG, JPG, WEBP dan gambar lainnya</p>
+        <p><strong>Maksimal:</strong><br>8 MB</p>
+        <p><strong>Mode:</strong><br>Ganti logo lama (upsert)</p>
+      </div>
+
+      <div class="tip">
+        Logo yang diupload akan menggantikan file pada lokasi logo profil toko yang sama.
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">CHOUJI STORE · LOGO MANAGEMENT PANEL</div>
+</main>
+</div>
+
+<script>
+const SUPABASE_URL="https://odkrgjewjavkrkvmyylr.supabase.co";
+const SUPABASE_KEY="sb_publishable_tDsXjqoBxSn1py6k6Ehc9Q_IGfcVc7A";
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const logoFile=document.getElementById("logoFile");
+const previewImage=document.getElementById("previewImage");
+const empty=document.getElementById("empty");
+const fileName=document.getElementById("fileName");
+const chooseBtn=document.getElementById("chooseBtn");
+const uploadBtn=document.getElementById("uploadBtn");
+const resetBtn=document.getElementById("resetBtn");
+const statusBox=document.getElementById("status");
+
+let selectedFile=null;
+let previewUrl=null;
+
+function showStatus(message,color="#bbb"){
+ statusBox.style.display="block";
+ statusBox.style.color=color;
+ statusBox.textContent=message;
+}
+
+function resetLogo(){
+ selectedFile=null;
+ logoFile.value="";
+ uploadBtn.disabled=true;
+
+ if(previewUrl){
+  URL.revokeObjectURL(previewUrl);
+  previewUrl=null;
+ }
+
+ previewImage.removeAttribute("src");
+ previewImage.style.display="none";
+ empty.style.display="block";
+ fileName.textContent="Belum ada file dipilih";
+ showStatus("Pilihan logo berhasil direset.");
+}
+
+chooseBtn.addEventListener("click",()=>logoFile.click());
+resetBtn.addEventListener("click",resetLogo);
+
+logoFile.addEventListener("change",function(){
+ const file=this.files[0];
+ if(!file)return;
+
+ if(!file.type.startsWith("image/")){
+  showStatus("File harus berupa gambar!","#ff6572");
+  resetLogo();
+  return;
+ }
+
+ if(file.size>8*1024*1024){
+  showStatus("Ukuran logo maksimal 8 MB!","#ff6572");
+  resetLogo();
+  return;
+ }
+
+ selectedFile=file;
+
+ if(previewUrl)URL.revokeObjectURL(previewUrl);
+ previewUrl=URL.createObjectURL(file);
+
+ previewImage.src=previewUrl;
+ previewImage.style.display="block";
+ empty.style.display="none";
+ fileName.textContent=file.name;
+ uploadBtn.disabled=false;
+
+ showStatus("Logo siap diupload.","#65d99a");
+});
+
+async function uploadStoreAsset(file,folder){
+ if(!file)throw new Error("File tidak ditemukan");
+
+ if(folder==="logos"&&!file.type.startsWith("image/"))
+  throw new Error("File logo harus berupa gambar");
+
+ const maxSize=folder==="videos"?50*1024*1024:8*1024*1024;
+
+ if(file.size>maxSize)
+  throw new Error(folder==="videos"?"Ukuran video maksimal 50 MB":"Ukuran logo maksimal 8 MB");
+
+ const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+ const path=folder==="logos"?"logos/chouji-share-image":folder+"/"+Date.now()+"-"+safeName;
+
+ const {error}=await supabaseClient.storage.from("produk-images").upload(
+  path,file,{
+   contentType:file.type,
+   upsert:folder==="logos"
+  }
+ );
+
+ if(error)throw error;
+
+ return supabaseClient.storage.from("produk-images").getPublicUrl(path).data.publicUrl;
+}
+
+uploadBtn.addEventListener("click",async()=>{
+ if(!selectedFile)return;
+
+ uploadBtn.disabled=true;
+ chooseBtn.disabled=true;
+ resetBtn.disabled=true;
+ uploadBtn.textContent="MENGUPLOAD...";
+
+ try{
+  const url=await uploadStoreAsset(selectedFile,"logos");
+  showStatus("UPLOAD BERHASIL! Logo tersimpan di Storage. URL: "+url,"#65d99a");
+ }catch(error){
+  showStatus("UPLOAD GAGAL: "+error.message,"#ff6572");
+ }finally{
+  uploadBtn.disabled=!selectedFile;
+  chooseBtn.disabled=false;
+  resetBtn.disabled=false;
+  uploadBtn.textContent="UPLOAD LOGO";
+ }
+});
+</script>
+</body>
+</html>
+oogle-site-verification: google78f74be75132a1ef.html
