@@ -39,13 +39,8 @@ export default async function handler(req, res) {
     const requestedBuyerName = String(body.buyerName || '')
       .trim().slice(0, 120);
 
-    const requestedBuyerEmail = String(body.buyerEmail || '')
-      .trim().toLowerCase().slice(0, 254);
-
     const detail = String(body.detail || '')
       .trim().slice(0, 2000);
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!/^CHJ-[A-Z0-9_-]{4,90}$/i.test(orderId)) {
       return res.status(400).json({
@@ -100,15 +95,8 @@ export default async function handler(req, res) {
       : '';
 
     let userId = null;
-    let customerEmail = requestedBuyerEmail;
+    let customerEmail = null;
     let verifiedBuyerName = '';
-
-    if (customerEmail && !emailRegex.test(customerEmail)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Format email pelanggan tidak valid.'
-      });
-    }
 
     if (token) {
       const {
@@ -126,7 +114,7 @@ export default async function handler(req, res) {
       const account = userData.user;
 
       userId = account.id;
-      customerEmail = account.email || requestedBuyerEmail;
+      customerEmail = account.email || null;
 
       verifiedBuyerName = String(
         account.user_metadata?.full_name ||
@@ -137,21 +125,11 @@ export default async function handler(req, res) {
       ).trim().slice(0, 120) || 'Pelanggan';
     }
 
-    if (customerEmail && !emailRegex.test(customerEmail)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Email pelanggan tidak valid.'
-      });
-    }
+    const buyerName = verifiedBuyerName ||
+      requestedBuyerName ||
+      (userId ? 'Pelanggan' : 'Guest');
 
-    const buyerName = verifiedBuyerName || requestedBuyerName || 'Pelanggan';
-
-    if (!userId && !customerEmail) {
-      return res.status(400).json({
-        success: false,
-        error: 'Masukkan email untuk pesanan Guest.'
-      });
-    }
+    const now = new Date();
 
     const {
       data: product,
@@ -179,8 +157,6 @@ export default async function handler(req, res) {
         error: `Stok tidak mencukupi. Stok tersedia: ${stock} unit.`
       });
     }
-
-    const now = new Date();
 
     const { data: flashSale } = await supabase
       .from('flash_sales')
@@ -213,17 +189,13 @@ export default async function handler(req, res) {
       });
     }
 
-    // Token pembatalan khusus pesanan Guest.
+    // Token Guest tidak memiliki masa kedaluwarsa.
     const guestCancelToken = userId
       ? null
       : crypto.randomBytes(32).toString('hex');
 
     const guestCancelTokenHash = guestCancelToken
       ? hashToken(guestCancelToken)
-      : null;
-
-    const guestTokenExpiry = guestCancelToken
-      ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
       : null;
 
     const {
@@ -235,7 +207,7 @@ export default async function handler(req, res) {
         id_pesanan: orderId,
         produk: product.nama || 'Produk Digital',
         nama_pesanan: buyerName,
-        email_pelanggan: customerEmail || null,
+        email_pelanggan: customerEmail,
         garansi: 'Tidak ada garansi',
         dibuat_pada: now.toISOString(),
         kadaluarsa_pada: null,
@@ -247,7 +219,7 @@ export default async function handler(req, res) {
         status: 'processed',
         user_id: userId,
         guest_cancel_token_hash: guestCancelTokenHash,
-        guest_cancel_token_expires_at: guestTokenExpiry
+        guest_cancel_token_expires_at: null
       })
       .select(`
         id_pesanan,
@@ -290,6 +262,7 @@ export default async function handler(req, res) {
 
         const rows = [
           ['ID Pesanan', order.id_pesanan],
+          ['Tipe Pembelian', userId ? 'Akun Gmail' : 'Guest'],
           ['Nama Pelanggan', order.nama_pesanan],
           ['Email Pelanggan', order.email_pelanggan || 'Tidak tersedia'],
           ['Produk', order.produk],
@@ -329,7 +302,9 @@ export default async function handler(req, res) {
           from: `"CHOUJI STORE" <${SMTP_USER}>`,
           to: ADMIN_EMAIL,
           subject: `Pesanan Baru ${order.id_pesanan} - CHOUJI STORE`,
-          text: rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
+          text: rows.map(([label, value]) =>
+            `${label}: ${value}`
+          ).join('\n'),
           html: `
             <div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;padding:24px;color:#111827;">
               <h2 style="color:#7c3aed;">CHOUJI STORE</h2>
@@ -367,4 +342,4 @@ export default async function handler(req, res) {
       error: 'Gagal menyimpan pesanan. Silakan coba lagi.'
     });
   }
-            }
+}
