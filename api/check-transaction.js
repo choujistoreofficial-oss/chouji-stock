@@ -1,64 +1,202 @@
 import { createClient } from '@supabase/supabase-js';
 
-const ORDER_ID_PATTERN = /^CHJ-[A-Z0-9_-]{4,90}$/;
-
-function json(res, status, body) {
-  return res.status(status).setHeader('Cache-Control', 'no-store').json(body);
-}
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return json(res, 405, { success: false, error: 'Method tidak diizinkan.' });
-  }
-
-  const orderId = String(req.body?.orderId || '').trim().toUpperCase();
-  if (!ORDER_ID_PATTERN.test(orderId)) {
-    return json(res, 400, { success: false, error: 'Format ID transaksi tidak valid.' });
-  }
-
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-  if (!supabaseUrl || !serviceKey) {
-    console.error('check-transaction: missing SUPABASE_URL or service role key');
-    return json(res, 500, { success: false, error: 'Konfigurasi server transaksi belum lengkap.' });
+    return res.status(405).json({
+      success: false,
+      error: 'Method not allowed'
+    });
   }
 
   try {
-    const supabase = createClient(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-    });
+    const body = typeof req.body === 'string'
+      ? JSON.parse(req.body)
+      : (req.body || {});
 
-    const { data, error } = await supabase
+    const orderId = String(
+      body.transactionId || body.orderId || ''
+    ).trim();
+
+    if (!/^CHJ-[A-Z0-9_-]{4,90}$/i.test(orderId)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Format ID transaksi tidak valid.'
+      });
+    }
+
+    const {
+      SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY
+    } = process.env;
+
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      return res.status(500).json({
+        success: false,
+        error: 'Konfigurasi database belum lengkap.'
+      });
+    }
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false
+        }
+      }
+    );
+
+    const { data: orders, error } = await supabase
       .from('pesanan')
-      .select('id_pesanan,produk,nama_pesanan,harga,status,dibuat_pada,kadaluarsa_pada,garansi')
-      .eq('id_pesanan', orderId)
-      .maybeSingle();
+      .select(`
+        id_pesanan,
+        id_transaksi,
+        urutan_item,
+        produk,
+        nama_pesanan,
+        email_pelanggan,
+        dibuat_pada,
+        kadaluarsa_pada,
+        garansi,
+        harga,
+        harga_satuan,
+        jumlah,
+        status,
+        user_id,
+        detail_tambahan,
+        product_id,
+        kode_voucher,
+        diskon_voucher
+      `)
+      .eq('id_transaksi', orderId)
+      .order('urutan_item', { ascending: true });
 
-    if (error) {
-      console.error('check-transaction query failed:', error.message);
-      return json(res, 500, { success: false, error: 'Gagal membaca data transaksi.' });
-    }
-    if (!data) {
-      return json(res, 404, { success: false, error: 'Pesanan tidak ditemukan.' });
+    if (error) throw error;
+
+    // Kompatibilitas data transaksi lama.
+    let transactionOrders = orders || [];
+
+    if (transactionOrders.length === 0) {
+      const { data: legacyOrder, error: legacyError } =
+        await supabase
+          .from('pesanan')
+          .select(`
+            id_pesanan,
+            produk,
+            nama_pesanan,
+            email_pelanggan,
+            dibuat_pada,
+            kadaluarsa_pada,
+            garansi,
+            harga,
+            harga_satuan,
+            jumlah,
+            status,
+            user_id,
+            detail_tambahan,
+            product_id,
+            kode_voucher,
+            diskon_voucher
+          `)
+          .eq('id_pesanan', orderId)
+          .maybeSingle();
+
+      if (legacyError) throw legacyError;
+
+      if (legacyOrder) {
+        transactionOrders = [{
+          ...legacyOrder,
+          id_transaksi: legacyOrder.id_pesanan,
+          urutan_item: 1
+        }];
+      }
     }
 
-    return json(res, 200, {
+    if (transactionOrders.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Transaksi tidak ditemukan.'
+      });
+    }
+
+    const first = transactionOrders[0];
+
+    const items = transactionOrders.map(order => ({
+      orderId: order.id_pesanan,
+      transactionId: order.id_transaksi || order.id_pesanan,
+      sequence: order.urutan_item || 1,
+      product: order.produk,
+      productId: order.product_id,
+      quantity: Number(order.jumlah || 1),
+      unitPrice: Number(order.harga_satuan || 0),
+      subtotal:
+        Number(order.harga_satuan || 0) *
+        Number(order.jumlah || 1),
+      voucherCode: order.kode_voucher || null,
+      discountAmount: Number(order.diskon_voucher || 0),
+      price: Number(order.harga || 0),
+      status: order.status,
+      warranty: order.garansi,
+      detail: order.detail_tambahan || null,
+      createdAt: order.dibuat_pada,
+      expiresAt: order.kadaluarsa_pada
+    }));
+
+    const total = items.reduce(
+      (sum, item) => sum + item.price,
+      0
+    );
+
+    const subtotal = items.reduce(
+      (sum, item) => sum + item.subtotal,
+      0
+    );
+
+    const discountAmount = items.reduce(
+      (sum, item) => sum + item.discountAmount,
+      0
+    );
+
+    return res.status(200).json({
       success: true,
-      order: {
-        order_id: data.id_pesanan,
-        product_name: data.produk || '-',
-        customer_name: data.nama_pesanan && data.nama_pesanan !== '-' ? data.nama_pesanan : 'Pelanggan',
-        total_price: data.harga ?? null,
-        status: data.status || 'processed',
-        created_at: data.dibuat_pada || null,
-        warranty_expires_at: data.kadaluarsa_pada || null,
-        warranty_used: Boolean(data.garansi),
-        source: 'pesanan',
+      transaction: {
+        transactionId: orderId,
+        customerName: first.nama_pesanan,
+        customerEmail: first.email_pelanggan,
+        userId: first.user_id,
+        createdAt: first.dibuat_pada,
+        status: items.every(item => item.status === 'success')
+          ? 'success'
+          : items.every(item => item.status === 'cancel')
+            ? 'cancel'
+            : items.some(item => item.status === 'processed')
+              ? 'processed'
+              : first.status,
+        itemCount: items.length,
+        subtotal,
+        discountAmount,
+        total
       },
+      items,
+      // Kompatibilitas dengan frontend lama.
+      order: {
+        ...first,
+        id_pesanan: orderId,
+        harga: total,
+        jumlah: items.reduce(
+          (sum, item) => sum + item.quantity,
+          0
+        )
+      }
     });
+
   } catch (error) {
-    console.error('check-transaction unexpected error:', error);
-    return json(res, 500, { success: false, error: 'Terjadi kesalahan saat mencari transaksi.' });
+    console.error('Check transaction failed:', error);
+
+    return res.status(500).json({
+      success: false,
+      error: 'Gagal memeriksa transaksi.'
+    });
   }
 }
