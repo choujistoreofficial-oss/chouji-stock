@@ -67,8 +67,10 @@ export default async function handler(req, res) {
 
     const orderId = String(body.orderId || '').trim();
 
-    if (action === 'create' &&
-        !/^CHJ-[A-Z0-9_-]{4,90}$/i.test(orderId)) {
+    if (
+      action === 'create' &&
+      !/^CHJ-[A-Z0-9_-]{4,90}$/i.test(orderId)
+    ) {
       return res.status(400).json({
         success: false,
         error: 'Format ID transaksi tidak valid.'
@@ -160,7 +162,7 @@ export default async function handler(req, res) {
 
     const now = new Date();
 
-    // Aksi CHECK tetap kompatibel dengan pemeriksaan voucher lama.
+    // Pemeriksaan voucher untuk format lama.
     if (action === 'check') {
       const productId = Number(body.productId);
       const quantity = Number(body.quantity);
@@ -174,8 +176,11 @@ export default async function handler(req, res) {
         });
       }
 
-      if (!Number.isSafeInteger(quantity) ||
-          quantity < 1 || quantity > 100000) {
+      if (
+        !Number.isSafeInteger(quantity) ||
+        quantity < 1 ||
+        quantity > 100000
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Jumlah pesanan tidak valid.'
@@ -232,10 +237,12 @@ export default async function handler(req, res) {
 
       const purchaseAmount = unitPrice * quantity;
 
-      if (!Number.isFinite(unitPrice) ||
-          unitPrice < 0 ||
-          !Number.isFinite(purchaseAmount) ||
-          purchaseAmount > 999999999999) {
+      if (
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0 ||
+        !Number.isFinite(purchaseAmount) ||
+        purchaseAmount > 999999999999
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Harga atau total produk tidak valid.'
@@ -276,13 +283,14 @@ export default async function handler(req, res) {
       });
     }
 
-    // Format baru: items[]
-    // Format lama: productId + quantity.
+    // Format baru items[] dan format lama satu produk.
     let requestedItems = [];
 
     if (Array.isArray(body.items)) {
-      if (body.items.length < 1 ||
-          body.items.length > MAX_ITEMS) {
+      if (
+        body.items.length < 1 ||
+        body.items.length > MAX_ITEMS
+      ) {
         return res.status(400).json({
           success: false,
           error: `Keranjang harus berisi 1 sampai ${MAX_ITEMS} produk.`
@@ -309,17 +317,21 @@ export default async function handler(req, res) {
     }
 
     for (const item of requestedItems) {
-      if (!Number.isSafeInteger(item.productId) ||
-          item.productId < 1) {
+      if (
+        !Number.isSafeInteger(item.productId) ||
+        item.productId < 1
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Ada produk dengan ID tidak valid.'
         });
       }
 
-      if (!Number.isSafeInteger(item.quantity) ||
-          item.quantity < 1 ||
-          item.quantity > 100000) {
+      if (
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 100000
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Ada jumlah produk yang tidak valid.'
@@ -327,8 +339,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // Hitung total kebutuhan stok jika produk yang sama muncul
-    // lebih dari satu kali di keranjang.
+    // Hitung kebutuhan stok total per produk.
     const requiredStock = new Map();
 
     for (const item of requestedItems) {
@@ -375,7 +386,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // Ambil harga dari database, bukan dari browser pelanggan.
+    // Ambil harga dari database.
     const preparedItems = [];
 
     for (const item of requestedItems) {
@@ -401,10 +412,12 @@ export default async function handler(req, res) {
 
       const purchaseAmount = unitPrice * item.quantity;
 
-      if (!Number.isFinite(unitPrice) ||
-          unitPrice < 0 ||
-          !Number.isFinite(purchaseAmount) ||
-          purchaseAmount > 999999999999) {
+      if (
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0 ||
+        !Number.isFinite(purchaseAmount) ||
+        purchaseAmount > 999999999999
+      ) {
         return res.status(400).json({
           success: false,
           error: `Harga ${product.nama || 'produk'} tidak valid.`
@@ -426,7 +439,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // Reservasi voucher dilakukan sendiri-sendiri per produk.
+    // Reservasi voucher secara terpisah untuk setiap produk.
     for (const item of preparedItems) {
       if (!item.voucherCode) continue;
 
@@ -454,8 +467,10 @@ export default async function handler(req, res) {
 
       const redemptionId = Number(voucherInfo.redemption_id);
 
-      if (!Number.isSafeInteger(redemptionId) ||
-          redemptionId < 1) {
+      if (
+        !Number.isSafeInteger(redemptionId) ||
+        redemptionId < 1
+      ) {
         throw new Error(
           'Reservasi voucher tidak menghasilkan ID yang valid.'
         );
@@ -471,11 +486,13 @@ export default async function handler(req, res) {
         (item.purchaseAmount - item.discountAmount)
       );
 
-      if (!Number.isFinite(item.discountAmount) ||
-          item.discountAmount < 0 ||
-          !Number.isFinite(item.totalPrice) ||
-          item.totalPrice < 0 ||
-          item.totalPrice > item.purchaseAmount) {
+      if (
+        !Number.isFinite(item.discountAmount) ||
+        item.discountAmount < 0 ||
+        !Number.isFinite(item.totalPrice) ||
+        item.totalPrice < 0 ||
+        item.totalPrice > item.purchaseAmount
+      ) {
         throw new Error('Perhitungan diskon voucher tidak valid.');
       }
 
@@ -494,8 +511,8 @@ export default async function handler(req, res) {
       ? hashToken(guestCancelToken)
       : null;
 
-    // Satu produk: ID lama tetap dipertahankan.
-    // Banyak produk: setiap baris punya ID pesanan sendiri.
+    // Satu produk mempertahankan ID lama.
+    // Multi-produk menggunakan ID item berbeda.
     const isSingleItem = preparedItems.length === 1;
 
     const orderRows = preparedItems.map((item, index) => {
@@ -536,7 +553,6 @@ export default async function handler(req, res) {
       };
     });
 
-    // Semua baris transaksi dimasukkan sekaligus.
     const { data: insertedOrders, error: insertError } =
       await supabase
         .from('pesanan')
@@ -577,8 +593,7 @@ export default async function handler(req, res) {
       order => order.id_pesanan
     );
 
-    // Finalisasi setiap voucher menggunakan ID item masing-masing,
-    // bukan ID transaksi bersama.
+    // Finalisasi voucher dengan ID pesanan item masing-masing.
     const voucherFinalizeErrors = [];
 
     for (const reservation of reservations) {
@@ -590,9 +605,11 @@ export default async function handler(req, res) {
 
       const finalized = rpcObject(finalizeData);
 
-      if (finalizeError ||
-          !finalized.ok ||
-          finalized.status !== 'used') {
+      if (
+        finalizeError ||
+        !finalized.ok ||
+        finalized.status !== 'used'
+      ) {
         voucherFinalizeErrors.push({
           orderId: reservation.orderId,
           message: finalizeError?.message ||
@@ -690,4 +707,6 @@ export default async function handler(req, res) {
               `${item.product.nama} | ${item.quantity} unit | ${money(item.totalPrice)} | ID ${item.orderId}`
             ),
             `Total: ${money(grandTotal)}`
-          ].join('\
+          ].join('\n'),
+          html: `
+            <div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;padd
