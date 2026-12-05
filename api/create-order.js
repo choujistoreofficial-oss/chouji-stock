@@ -437,8 +437,8 @@ export default async function handler(req, res) {
         voucherInfo: null,
         redemptionId: null
       });
-    }
-
+                                                }
+    
     // Reservasi voucher secara terpisah untuk setiap produk.
     for (const item of preparedItems) {
       if (!item.voucherCode) continue;
@@ -709,4 +709,90 @@ export default async function handler(req, res) {
             `Total: ${money(grandTotal)}`
           ].join('\n'),
           html: `
-            <div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;padd
+            <div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;padding:24px;color:#111827;">
+              <h2 style="color:#7c3aed;">CHOUJI STORE</h2>
+              <p>Ada transaksi baru dari pelanggan.</p>
+              <table style="width:100%;border-collapse:collapse;">
+                ${htmlSummary}
+              </table>
+              <h3 style="margin-top:24px;">Detail Produk</h3>
+              <table style="width:100%;border-collapse:collapse;">
+                ${itemRows}
+              </table>
+              <p style="margin-top:22px;color:#6b7280;font-size:12px;">
+                Email notifikasi otomatis untuk admin CHOUJI STORE.
+              </p>
+            </div>
+          `
+        });
+
+        emailSent = true;
+      } catch (mailError) {
+        console.error('Order saved, but admin email failed:', mailError);
+        emailError =
+          'Pesanan tersimpan, tetapi email admin gagal dikirim. Periksa SMTP_USER dan SMTP_PASS di Vercel.';
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      order: insertedOrders?.[0] || null,
+      orders: insertedOrders || [],
+      transactionId: orderId,
+      guestCancelToken,
+      emailSent,
+      emailError,
+      voucherFinalizeErrors,
+      summary: {
+        itemCount: preparedItems.length,
+        subtotal: totalSubtotal,
+        discount: totalDiscount,
+        total: grandTotal
+      }
+    });
+
+  } catch (error) {
+    console.error('Create order failed:', error);
+
+    if (supabase && insertedOrderIds.length > 0 && !anyVoucherFinalized) {
+      try {
+        await supabase
+          .from('pesanan')
+          .delete()
+          .in('id_pesanan', insertedOrderIds);
+      } catch (cleanupError) {
+        console.error('Order cleanup failed:', cleanupError);
+      }
+    }
+
+    if (supabase) {
+      for (const reservation of reservations) {
+        if (reservation.finalized) continue;
+
+        try {
+          const { error: releaseError } = await supabase.rpc(
+            'release_voucher_redemption',
+            {
+              p_redemption_id: reservation.redemptionId
+            }
+          );
+
+          if (releaseError) {
+            console.error('Voucher release failed:', releaseError);
+          }
+        } catch (releaseError) {
+          console.error('Voucher release failed:', releaseError);
+        }
+      }
+    }
+
+    const statusCode = Number(error?.statusCode) || 500;
+
+    return res.status(statusCode).json({
+      success: false,
+      error: statusCode === 409 || statusCode === 400
+        ? error.message
+        : 'Gagal menyimpan pesanan. Silakan coba lagi.'
+    });
+  }
+  }
